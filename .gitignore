@@ -1,0 +1,32 @@
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local environments and secrets
+.env
+.env.*
+*.key
+*.pem
+
+# Generated Neo4j import files
+neo4j_import/
+neo4j_opencmkg_import/
+
+# External datasets. Download/import locally instead of committing.
+external/OpenCMKG/
+
+# Debug / temporary files
+tmp/
+tmp_image_prompt.txt
+image_generation_response_debug.txt
+*.log
+
+# Local notes and drafts
+实验日志.md
+分工.md
+当前Codex Skills清单.md
+项目相关prompt.txt
+
+# Office temp files
+~$*

@@ -1,0 +1,254 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1180" viewBox="0 0 1920 1180">
+  <defs>
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-kg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .bg{fill:#f8fafc}
+      .title{font:700 36px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#0f172a}
+      .subtitle{font:400 18px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#475569}
+      .lane-title{font:700 20px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#0f172a}
+      .box-title{font:700 18px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#111827}
+      .text{font:400 15px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#334155}
+      .small{font:400 13px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#475569}
+      .tiny{font:400 12px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#64748b}
+      .mono{font:400 13px Consolas, "Microsoft YaHei", monospace;fill:#334155}
+      .step{font:700 15px Arial, sans-serif;fill:#ffffff}
+      .box{rx:12;filter:url(#shadow);stroke-width:2}
+      .plain{rx:10;stroke-width:1.7}
+      .lane{fill:#ffffff;stroke:#cbd5e1;stroke-width:1.6;rx:18}
+      .input{fill:#eff6ff;stroke:#2563eb}
+      .etl{fill:#fffbeb;stroke:#d97706}
+      .neo{fill:#f5f3ff;stroke:#7c3aed}
+      .rag{fill:#ecfeff;stroke:#0891b2}
+      .agent{fill:#fef2f2;stroke:#dc2626}
+      .output{fill:#f0fdf4;stroke:#16a34a}
+      .db{fill:#ffffff;stroke:#111827;stroke-width:2}
+      .note{fill:#ffffff;stroke:#94a3b8;stroke-dasharray:7 5;stroke-width:1.5;rx:10}
+      .line{fill:none;stroke:#111827;stroke-width:2.4;marker-end:url(#arrow-dark)}
+      .line-blue{fill:none;stroke:#2563eb;stroke-width:2.4;marker-end:url(#arrow-blue)}
+      .line-kg{fill:none;stroke:#6d28d9;stroke-width:2.4;marker-end:url(#arrow-kg)}
+      .dash{fill:none;stroke:#64748b;stroke-width:2;stroke-dasharray:8 6;marker-end:url(#arrow-dark)}
+      .patient{fill:#2563eb;stroke:#1e3a8a}
+      .encounter{fill:#06b6d4;stroke:#0e7490}
+      .record{fill:#64748b;stroke:#334155}
+      .disease{fill:#dc2626;stroke:#7f1d1d}
+      .symptom{fill:#f97316;stroke:#9a3412}
+      .drug{fill:#8b5cf6;stroke:#5b21b6}
+      .exam{fill:#14b8a6;stroke:#0f766e}
+      .lab{fill:#84cc16;stroke:#3f6212}
+      .knowledge{fill:#e5e7eb;stroke:#6b7280}
+      .node-label{font:700 12px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#ffffff;text-anchor:middle}
+      .node-label-dark{font:700 12px "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif;fill:#111827;text-anchor:middle}
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1920" height="1180"/>
+  <text class="title" x="70" y="66">医疗 KG-RAG 出院小结生成系统工作流程图</text>
+  <text class="subtitle" x="70" y="100">从医院/模拟病例输入，到患者病例图谱与 OpenCMKG 对齐，再经 Hybrid KG-RAG 与多智能体质控生成可追溯出院小结</text>
+
+  <!-- Main workflow lanes -->
+  <rect class="lane" x="50" y="135" width="300" height="820"/>
+  <rect class="lane" x="380" y="135" width="300" height="820"/>
+  <rect class="lane" x="710" y="135" width="390" height="820"/>
+  <rect class="lane" x="1130" y="135" width="300" height="820"/>
+  <rect class="lane" x="1460" y="135" width="410" height="820"/>
+
+  <text class="lane-title" x="82" y="175">1. 数据输入</text>
+  <text class="lane-title" x="412" y="175">2. 预处理与索引</text>
+  <text class="lane-title" x="742" y="175">3. 患者图谱 + 医学知识层</text>
+  <text class="lane-title" x="1162" y="175">4. Hybrid KG-RAG</text>
+  <text class="lane-title" x="1492" y="175">5. 生成、审查与输出</text>
+
+  <!-- Step badges -->
+  <circle cx="78" cy="166" r="18" fill="#2563eb"/><text class="step" x="78" y="171" text-anchor="middle">1</text>
+  <circle cx="408" cy="166" r="18" fill="#d97706"/><text class="step" x="408" y="171" text-anchor="middle">2</text>
+  <circle cx="738" cy="166" r="18" fill="#7c3aed"/><text class="step" x="738" y="171" text-anchor="middle">3</text>
+  <circle cx="1158" cy="166" r="18" fill="#0891b2"/><text class="step" x="1158" y="171" text-anchor="middle">4</text>
+  <circle cx="1488" cy="166" r="18" fill="#dc2626"/><text class="step" x="1488" y="171" text-anchor="middle">5</text>
+
+  <!-- Data input -->
+  <g>
+    <ellipse class="db" cx="200" cy="250" rx="116" ry="34"/>
+    <rect class="db" x="84" y="250" width="232" height="162"/>
+    <ellipse class="db" cx="200" cy="412" rx="116" ry="34"/>
+    <text class="box-title" x="142" y="255">医院数据库</text>
+    <text class="small" x="112" y="306">HIS / EMR / LIS / PACS</text>
+    <text class="small" x="112" y="334">患者主索引、住院事件</text>
+    <text class="small" x="112" y="362">入院/病程/查房记录</text>
+    <text class="small" x="112" y="390">检查报告、检验报告</text>
+  </g>
+
+  <rect class="box input" x="82" y="500" width="236" height="150"/>
+  <text class="box-title" x="120" y="536">当前 Demo 输入</text>
+  <text class="text" x="112" y="574">模拟单病人 Excel</text>
+  <text class="small" x="112" y="604">admission.xlsx</text>
+  <text class="small" x="112" y="628">round / exam / lab.xlsx</text>
+
+  <rect class="note" x="82" y="710" width="236" height="120"/>
+  <text class="box-title" x="112" y="744">隐私边界</text>
+  <text class="small" x="112" y="776">真实原文仍由医院数据库托管</text>
+  <text class="small" x="112" y="802">图谱保存索引、实体、摘要</text>
+
+  <!-- ETL and index -->
+  <rect class="box etl" x="410" y="225" width="240" height="145"/>
+  <text class="box-title" x="448" y="262">Excel / 数据库适配</text>
+  <text class="small" x="440" y="296">demo_app.build_data_content</text>
+  <text class="small" x="440" y="324">统一“数据内容”结构</text>
+  <text class="small" x="440" y="350">记录时间线、来源类型</text>
+
+  <rect class="box etl" x="410" y="430" width="240" height="150"/>
+  <text class="box-title" x="448" y="468">病例预处理</text>
+  <text class="small" x="440" y="502">去重、日期归一、字段清洗</text>
+  <text class="small" x="440" y="530">生成 source_record_id</text>
+  <text class="small" x="440" y="556">拆分 record / chunk</text>
+
+  <rect class="box etl" x="410" y="640" width="240" height="145"/>
+  <text class="box-title" x="448" y="678">证据索引</text>
+  <text class="small" x="440" y="712">Web Demo: LocalEvidenceStore</text>
+  <text class="small" x="440" y="740">正式批处理: MySQL RAG</text>
+  <text class="small" x="440" y="766">patient_evidence_chunks</text>
+
+  <!-- Neo4j KG construction -->
+  <rect class="box neo" x="745" y="215" width="320" height="260"/>
+  <text class="box-title" x="780" y="252">患者实体层 / 病例层</text>
+  <circle class="patient" cx="800" cy="305" r="22"/><text class="node-label" x="800" y="309">P</text>
+  <text class="small" x="835" y="310">Patient：患者主索引</text>
+  <circle class="encounter" cx="800" cy="355" r="22"/><text class="node-label" x="800" y="359">E</text>
+  <text class="small" x="835" y="360">Encounter：本次住院事件</text>
+  <circle class="record" cx="800" cy="405" r="22"/><text class="node-label" x="800" y="409">R</text>
+  <text class="small" x="835" y="410">ClinicalRecord：文书/检查/检验</text>
+  <text class="mono" x="780" y="452">(P)-[:HAS_ENCOUNTER]->(E)</text>
+
+  <rect class="box neo" x="745" y="525" width="320" height="255"/>
+  <text class="box-title" x="780" y="562">病例医学实体层</text>
+  <circle class="disease" cx="795" cy="612" r="18"/><text class="node-label" x="795" y="616">病</text>
+  <text class="small" x="825" y="617">Disease：社区获得性肺炎</text>
+  <circle class="symptom" cx="795" cy="654" r="18"/><text class="node-label" x="795" y="658">症</text>
+  <text class="small" x="825" y="659">Symptom：咳嗽、咳痰、发热</text>
+  <circle class="drug" cx="795" cy="696" r="18"/><text class="node-label" x="795" y="700">药</text>
+  <text class="small" x="825" y="701">Drug：头孢曲松、氨溴索</text>
+  <circle class="exam" cx="795" cy="738" r="18"/><text class="node-label" x="795" y="742">检</text>
+  <text class="small" x="825" y="743">ExamItem / LabItem：CT、CRP</text>
+
+  <rect class="box neo" x="745" y="825" width="320" height="95"/>
+  <text class="box-title" x="780" y="860">Neo4j 导入脚本</text>
+  <text class="small" x="780" y="890">export_neo4j_graph.py --docker-import</text>
+
+  <rect class="box neo" x="1115" y="525" width="260" height="255"/>
+  <text class="box-title" x="1148" y="562">OpenCMKG 知识层</text>
+  <circle class="knowledge" cx="1172" cy="612" r="21"/><text class="node-label-dark" x="1172" y="616">K</text>
+  <text class="small" x="1205" y="617">KnowledgeConcept</text>
+  <text class="small" x="1148" y="656">疾病、症状、药物、检查</text>
+  <text class="small" x="1148" y="684">治疗、科室等中文医学知识</text>
+  <text class="mono" x="1148" y="724">MedicalTerm - LINKS_TO - K</text>
+  <text class="tiny" x="1148" y="754">肺炎相关 2-hop 子图</text>
+
+  <!-- Hybrid KG-RAG -->
+  <rect class="box rag" x="1160" y="215" width="240" height="135"/>
+  <text class="box-title" x="1194" y="252">检索问题生成</text>
+  <text class="small" x="1190" y="286">按字段生成 queries</text>
+  <text class="small" x="1190" y="314">诊断/病程/检查/检验</text>
+
+  <rect class="box rag" x="1160" y="390" width="240" height="135"/>
+  <text class="box-title" x="1194" y="426">向量/本地 RAG</text>
+  <text class="small" x="1190" y="460">LocalEvidenceStore.search</text>
+  <text class="small" x="1190" y="488">MySQL VectorDatabase</text>
+
+  <rect class="box rag" x="1160" y="830" width="240" height="90"/>
+  <text class="box-title" x="1194" y="864">证据包输出</text>
+  <text class="small" x="1190" y="894">top-k evidence + 来源记录</text>
+
+  <rect class="box rag" x="1160" y="640" width="240" height="135"/>
+  <text class="box-title" x="1194" y="676">图谱增强</text>
+  <text class="small" x="1190" y="710">Neo4j related_record_ids</text>
+  <text class="small" x="1190" y="738">KG query expansion / rerank</text>
+
+  <!-- Agents and output -->
+  <rect class="box agent" x="1492" y="205" width="340" height="190"/>
+  <text class="box-title" x="1528" y="244">Agent1-4 初稿生成</text>
+  <text class="small" x="1528" y="280">Agent1：档案、诊断、入出院信息</text>
+  <text class="small" x="1528" y="308">Agent2：诊疗经过</text>
+  <text class="small" x="1528" y="336">Agent3：特殊检查</text>
+  <text class="small" x="1528" y="364">Agent4：检验结果</text>
+
+  <rect class="box agent" x="1492" y="450" width="340" height="190"/>
+  <text class="box-title" x="1528" y="488">多轮投票与 Judge Patch</text>
+  <text class="small" x="1528" y="524">Agent 复核证据包并投票</text>
+  <text class="small" x="1528" y="552">evaluate_votes 过滤低价值反对</text>
+  <text class="small" x="1528" y="580">Judge 只输出局部 patches</text>
+  <text class="tiny" x="1528" y="610">replace / append / delete，限制字段范围</text>
+
+  <rect class="box output" x="1492" y="700" width="340" height="220"/>
+  <text class="box-title" x="1528" y="738">最终输出与可解释性</text>
+  <text class="small" x="1528" y="774">结构化出院小结</text>
+  <text class="small" x="1528" y="802">字段级证据解释</text>
+  <text class="small" x="1528" y="830">Agent 投票记录 / Judge 修改记录</text>
+  <text class="small" x="1528" y="858">Trace、质量检查、前端 SSE 展示</text>
+  <text class="small" x="1528" y="886">PPT / 项目报告材料</text>
+
+  <!-- Main arrows -->
+  <path class="line" d="M 318 575 C 350 575 370 300 410 300"/>
+  <path class="dash" d="M 316 335 C 350 335 370 300 410 300"/>
+  <path class="line" d="M 530 370 L 530 430"/>
+  <path class="line" d="M 530 580 L 530 640"/>
+  <path class="line-kg" d="M 650 505 C 690 505 710 345 745 345"/>
+  <path class="line-kg" d="M 650 505 C 690 505 710 650 745 650"/>
+  <path class="line-kg" d="M 905 475 L 905 525"/>
+  <path class="line-kg" d="M 1065 650 L 1115 650"/>
+  <path class="line-blue" d="M 1065 875 C 1115 875 1125 875 1160 875"/>
+  <path class="line-blue" d="M 1280 350 L 1280 390"/>
+  <path class="line-blue" d="M 1280 525 L 1280 640"/>
+  <path class="line-blue" d="M 1280 775 L 1280 830"/>
+  <path class="line" d="M 1400 875 C 1440 875 1450 300 1492 300"/>
+  <path class="line" d="M 1662 395 L 1662 450"/>
+  <path class="line" d="M 1662 640 L 1662 700"/>
+  <path class="dash" d="M 1492 545 C 1440 545 1440 875 1400 875"/>
+
+  <!-- Cross-links -->
+  <path class="dash" d="M 745 300 C 700 300 690 715 650 715"/>
+  <text class="tiny" x="666" y="738">source_record_id 对齐</text>
+  <path class="line-kg" d="M 1115 612 C 1090 612 1085 707 1065 707"/>
+  <text class="tiny" x="1076" y="690">LINKS_TO</text>
+  <path class="line-blue" d="M 1065 650 C 1110 650 1110 705 1160 705"/>
+
+  <!-- Bottom legend -->
+  <rect class="lane" x="50" y="990" width="1820" height="130"/>
+  <text class="lane-title" x="82" y="1032">图例：Neo4j 节点类别颜色</text>
+
+  <circle class="patient" cx="95" cy="1078" r="17"/><text class="node-label" x="95" y="1082">P</text>
+  <text class="small" x="120" y="1083">Patient</text>
+  <circle class="encounter" cx="210" cy="1078" r="17"/><text class="node-label" x="210" y="1082">E</text>
+  <text class="small" x="235" y="1083">Encounter</text>
+  <circle class="record" cx="350" cy="1078" r="17"/><text class="node-label" x="350" y="1082">R</text>
+  <text class="small" x="375" y="1083">ClinicalRecord</text>
+  <circle class="disease" cx="520" cy="1078" r="17"/><text class="node-label" x="520" y="1082">病</text>
+  <text class="small" x="545" y="1083">Disease</text>
+  <circle class="symptom" cx="640" cy="1078" r="17"/><text class="node-label" x="640" y="1082">症</text>
+  <text class="small" x="665" y="1083">Symptom</text>
+  <circle class="drug" cx="775" cy="1078" r="17"/><text class="node-label" x="775" y="1082">药</text>
+  <text class="small" x="800" y="1083">Drug</text>
+  <circle class="exam" cx="875" cy="1078" r="17"/><text class="node-label" x="875" y="1082">检</text>
+  <text class="small" x="900" y="1083">ExamItem</text>
+  <circle class="lab" cx="1015" cy="1078" r="17"/><text class="node-label" x="1015" y="1082">验</text>
+  <text class="small" x="1040" y="1083">LabItem</text>
+  <circle class="knowledge" cx="1150" cy="1078" r="17"/><text class="node-label-dark" x="1150" y="1082">K</text>
+  <text class="small" x="1175" y="1083">KnowledgeConcept / OpenCMKG</text>
+
+  <path class="line-blue" d="M 1390 1078 L 1460 1078"/>
+  <text class="small" x="1475" y="1083">RAG 检索流</text>
+  <path class="line-kg" d="M 1580 1078 L 1650 1078"/>
+  <text class="small" x="1665" y="1083">图谱构建 / 图谱增强</text>
+
+  <!-- Footer -->
+  <text class="tiny" x="70" y="1150">说明：患者事实证据来自病例记录；OpenCMKG 作为医学知识层用于 query 扩展、图谱召回、重排序与可解释性增强，不直接替代患者证据。</text>
+</svg>

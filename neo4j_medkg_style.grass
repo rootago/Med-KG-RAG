@@ -1,0 +1,181 @@
+/* Neo4j Browser style for the medical KG-RAG demo.
+   Open Neo4j Browser, run :style, then paste or import this stylesheet. */
+
+node {
+  diameter: 52px;
+  color: #b8c0cc;
+  border-color: #6b7280;
+  border-width: 2px;
+  text-color-internal: #ffffff;
+  caption: "{name}";
+  font-size: 11px;
+}
+
+relationship {
+  color: #9ca3af;
+  shaft-width: 2px;
+  font-size: 9px;
+  padding: 3px;
+  text-color-external: #111827;
+  text-color-internal: #ffffff;
+  caption: "<type>";
+}
+
+/* Patient entity layer */
+node.Patient {
+  color: #2563eb;
+  border-color: #1e3a8a;
+  diameter: 66px;
+  caption: "{patient_id}";
+}
+
+node.Encounter {
+  color: #06b6d4;
+  border-color: #0e7490;
+  diameter: 60px;
+  caption: "{name}";
+}
+
+/* Clinical record layer */
+node.ClinicalRecord {
+  color: #64748b;
+  border-color: #334155;
+  diameter: 54px;
+  caption: "{source_record_id}";
+}
+
+node.FirstCourseRecord {
+  color: #475569;
+  border-color: #1e293b;
+}
+
+node.RoundRecord {
+  color: #78909c;
+  border-color: #37474f;
+}
+
+node.ExamReport {
+  color: #22c55e;
+  border-color: #166534;
+}
+
+node.LabReport {
+  color: #16a34a;
+  border-color: #14532d;
+}
+
+/* Medical terms extracted from patient records */
+node.MedicalTerm {
+  color: #f59e0b;
+  border-color: #92400e;
+  diameter: 50px;
+  caption: "{name}";
+}
+
+node.Disease {
+  color: #dc2626;
+  border-color: #7f1d1d;
+  diameter: 58px;
+}
+
+node.Symptom {
+  color: #f97316;
+  border-color: #9a3412;
+}
+
+node.Drug {
+  color: #8b5cf6;
+  border-color: #5b21b6;
+}
+
+node.ExamItem {
+  color: #14b8a6;
+  border-color: #0f766e;
+}
+
+node.LabItem {
+  color: #84cc16;
+  border-color: #3f6212;
+}
+
+/* OpenCMKG medical knowledge layer */
+node.KnowledgeConcept {
+  color: #e5e7eb;
+  border-color: #6b7280;
+  text-color-internal: #111827;
+  diameter: 44px;
+  caption: "{name}";
+}
+
+node.DiseaseKnowledge {
+  color: #fecaca;
+  border-color: #dc2626;
+  text-color-internal: #7f1d1d;
+}
+
+node.SymptomKnowledge {
+  color: #fed7aa;
+  border-color: #f97316;
+  text-color-internal: #7c2d12;
+}
+
+node.DrugKnowledge {
+  color: #ddd6fe;
+  border-color: #7c3aed;
+  text-color-internal: #4c1d95;
+}
+
+node.CheckKnowledge {
+  color: #ccfbf1;
+  border-color: #0d9488;
+  text-color-internal: #134e4a;
+}
+
+node.TreatmentKnowledge {
+  color: #fbcfe8;
+  border-color: #db2777;
+  text-color-internal: #831843;
+}
+
+node.DepartmentKnowledge {
+  color: #bfdbfe;
+  border-color: #2563eb;
+  text-color-internal: #1e3a8a;
+}
+
+/* Key relationships */
+relationship.HAS_ENCOUNTER {
+  color: #2563eb;
+  shaft-width: 4px;
+}
+
+relationship.HAS_RECORD {
+  color: #0891b2;
+  shaft-width: 4px;
+}
+
+relationship.MENTIONS {
+  color: #f59e0b;
+  shaft-width: 3px;
+}
+
+relationship.LINKS_TO {
+  color: #6b7280;
+  shaft-width: 3px;
+}
+
+relationship.HAS_SYMPTOM {
+  color: #f97316;
+}
+
+relationship.RECOMMENDED_EXAM {
+  color: #14b8a6;
+}
+
+relationship.RECOMMENDED_LAB {
+  color: #84cc16;
+}
+
+relationship.TREATED_BY {
+  color: #8b5cf6;
+}

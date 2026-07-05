@@ -1,0 +1,1723 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>出院小结生成与多智能体审查 Demo</title>
+    <style>
+        /*
+         * 全局设计变量。
+         * 这里集中定义颜色、边框和阴影，后面所有组件复用这些变量；
+         * 调整 demo 视觉风格时优先改这一块，避免到处找十六进制颜色。
+         */
+        :root {
+            --bg: #101419;
+            --panel: #171d24;
+            --panel-2: #1d252e;
+            --line: #2f3b47;
+            --line-strong: #495869;
+            --text: #eef3f8;
+            --muted: #9aa9b8;
+            --blue: #5aa4ff;
+            --cyan: #43c6c8;
+            --green: #4ade80;
+            --amber: #f3bd4f;
+            --red: #fb7185;
+            --violet: #a78bfa;
+            --shadow: 0 20px 50px rgba(0, 0, 0, 0.26);
+        }
+
+        /* 基础 reset：保持盒模型可预测，并继承字体，避免按钮/表单控件风格跳脱。 */
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Inter, "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+            letter-spacing: 0;
+        }
+
+        button, input, select, textarea { font: inherit; }
+
+        /*
+         * 页面总容器。
+         * 宽度给到 1720px 是为了 EMNLP demo 截图时三栏能同时展开；
+         * 小屏下通过 media query 改成单栏。
+         */
+        .app {
+            width: min(1720px, calc(100vw - 32px));
+            margin: 0 auto;
+            padding: 18px 0 28px;
+        }
+
+        /*
+         * 顶部工具栏：左侧是系统名/一句话说明，右侧是最大轮数、启动按钮、
+         * 运行状态。它不参与业务逻辑，只承载全局控制。
+         */
+        .topbar {
+            min-height: 78px;
+            display: grid;
+            grid-template-columns: minmax(260px, 1fr) auto;
+            align-items: center;
+            gap: 18px;
+            padding: 14px 18px;
+            border: 1px solid var(--line);
+            background: #141a20;
+            box-shadow: var(--shadow);
+        }
+
+        .brand h1 {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 750;
+        }
+
+        .brand .sub {
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .safety-note {
+            margin-top: 8px;
+            color: #f8d37a;
+            font-size: 13px;
+        }
+
+        .runbar {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* 通用表单控件和按钮样式。button.primary 用于主流程，secondary 用于盲审。 */
+        .select {
+            height: 38px;
+            color: var(--text);
+            background: #0f141a;
+            border: 1px solid var(--line-strong);
+            padding: 0 10px;
+            outline: none;
+        }
+
+        .button {
+            height: 38px;
+            border: 1px solid transparent;
+            padding: 0 15px;
+            color: var(--text);
+            background: #26313d;
+            cursor: pointer;
+            transition: border-color .18s ease, background .18s ease, transform .18s ease;
+        }
+
+        .button:hover { border-color: var(--cyan); }
+        .button:active { transform: translateY(1px); }
+        .button.primary { background: #176b72; }
+        .button.secondary { background: #43345f; }
+        .button:disabled {
+            opacity: .52;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status-pill {
+            min-width: 138px;
+            height: 38px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 12px;
+            border: 1px solid var(--line);
+            background: #0f141a;
+            color: var(--muted);
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        /*
+         * 核心三栏布局：
+         * 左栏证据时间线，中栏出院小结字段，右栏 Agent 审计面板。
+         * 三栏比例偏向中栏，因为出院小结正文是 demo 的视觉中心。
+         */
+        .workspace {
+            display: grid;
+            grid-template-columns: minmax(285px, .9fr) minmax(460px, 1.55fr) minmax(350px, 1.05fr);
+            gap: 14px;
+            margin-top: 14px;
+            min-height: calc(100vh - 138px);
+        }
+
+        /* panel 是所有主要区域的统一外壳，确保三栏和盲审区视觉一致。 */
+        .panel {
+            min-width: 0;
+            border: 1px solid var(--line);
+            background: var(--panel);
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .panel-header h2 {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 720;
+        }
+
+        .panel-meta {
+            color: var(--muted);
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        .panel-body {
+            padding: 14px;
+            overflow: auto;
+        }
+
+        .left-body {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .upload-grid {
+            display: grid;
+            gap: 9px;
+        }
+
+        input[type="file"] { display: none; }
+
+        /*
+         * 上传卡片。
+         * 原生 file input 被隐藏，label 作为可点击外观；选中文件后 JS 加 ready
+         * 类，绿色边框提示四份病例材料是否齐全。
+         */
+        .upload-tile {
+            min-height: 54px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 3px;
+            padding: 11px 12px;
+            border: 1px solid var(--line);
+            background: var(--panel-2);
+            cursor: pointer;
+            transition: border-color .18s ease, background .18s ease;
+        }
+
+        .upload-tile:hover { border-color: var(--blue); }
+        .upload-tile.ready {
+            border-color: rgba(74, 222, 128, .8);
+            background: #17261e;
+        }
+
+        .tile-title {
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .tile-file {
+            min-height: 16px;
+            color: var(--muted);
+            font-size: 12px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 2px;
+            padding-top: 12px;
+            border-top: 1px solid var(--line);
+            color: var(--muted);
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        /* 左栏时间线：每条证据按“日期 + 来源/预览”展示，可在 HTML 中展开原文。 */
+        .timeline {
+            display: grid;
+            gap: 9px;
+        }
+
+        .timeline-item,
+        .field-row,
+        .agent-row,
+        .vote-row,
+        .patch-row,
+        .evidence-row,
+        .log-row,
+        .compare-card {
+            border: 1px solid var(--line);
+            background: var(--panel-2);
+        }
+
+        .timeline-item {
+            display: grid;
+            grid-template-columns: 78px 1fr;
+            gap: 9px;
+            padding: 10px;
+        }
+
+        .date-chip {
+            color: var(--cyan);
+            font-size: 12px;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        }
+
+        .timeline-title {
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .timeline-title .badge {
+            height: 20px;
+            padding: 0 6px;
+            margin-left: 5px;
+            font-size: 11px;
+            vertical-align: middle;
+        }
+
+        .timeline-preview {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        /*
+         * 中栏 summary 区。
+         * patient-strip 显示患者 ID、投票轮数、patch 数、耗时；
+         * field-list 是可点击的字段列表，每行代表一个出院小结字段。
+         */
+        .summary-tools {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .summary-body {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            gap: 12px;
+            min-height: 0;
+        }
+
+        .patient-strip {
+            min-height: 58px;
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .metric {
+            padding: 10px 12px;
+            border: 1px solid var(--line);
+            background: #121820;
+            min-width: 0;
+        }
+
+        .metric-label {
+            color: var(--muted);
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+
+        .metric-value {
+            font-size: 14px;
+            font-weight: 720;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .field-list {
+            display: grid;
+            gap: 9px;
+            align-content: start;
+            overflow: auto;
+            min-height: 0;
+            padding-right: 2px;
+        }
+
+        .field-row {
+            width: 100%;
+            text-align: left;
+            color: var(--text);
+            padding: 11px 12px;
+            cursor: pointer;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px;
+            transition: border-color .18s ease, background .18s ease;
+        }
+
+        .field-row:hover,
+        .field-row.active {
+            border-color: var(--cyan);
+            background: #182832;
+        }
+
+        .field-name {
+            font-size: 13px;
+            font-weight: 740;
+            line-height: 1.45;
+        }
+
+        .field-value {
+            grid-column: 1 / -1;
+            color: #d5dee8;
+            font-size: 13px;
+            line-height: 1.7;
+            max-height: 76px;
+            overflow: hidden;
+            white-space: pre-wrap;
+        }
+
+        /* 字段行的右上角 badge 表示四类责任模块，而不是“通过/档案”混合状态。 */
+        .badge {
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 8px;
+            border: 1px solid var(--line);
+            color: var(--muted);
+            background: #11171d;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        .badge.accepted { color: var(--green); border-color: rgba(74, 222, 128, .55); }
+        .badge.revised { color: var(--amber); border-color: rgba(243, 189, 79, .65); }
+        .badge.challenged { color: var(--red); border-color: rgba(251, 113, 133, .65); }
+        .badge.metadata { color: var(--blue); border-color: rgba(90, 164, 255, .55); }
+        .badge.archive { color: var(--blue); border-color: rgba(90, 164, 255, .55); }
+        .badge.course { color: var(--green); border-color: rgba(74, 222, 128, .55); }
+        .badge.exam { color: var(--violet); border-color: rgba(167, 139, 250, .6); }
+        .badge.lab { color: var(--amber); border-color: rgba(243, 189, 79, .65); }
+
+        /*
+         * 右侧审计面板 tabs。
+         * 多个 tab 分别对应字段解释、质控结果、Agent 投票、候选片段、Judge patch、Trace 和运行日志。
+         */
+        .tabs {
+            display: flex;
+            gap: 6px;
+            padding: 8px 8px 0;
+            border-bottom: 1px solid var(--line);
+            background: #141a20;
+        }
+
+        .tab {
+            height: 34px;
+            padding: 0 10px;
+            border: 1px solid transparent;
+            border-bottom: none;
+            color: var(--muted);
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .tab.active {
+            color: var(--text);
+            background: var(--panel);
+            border-color: var(--line);
+        }
+
+        /*
+         * 字段解释详情区。
+         * detail-why 是点击字段后最先看到的自然语言解释，下面再列候选片段、
+         * 反对意见和 patch 明细。
+         */
+        .right-content {
+            padding: 14px;
+            overflow: auto;
+            min-height: 0;
+        }
+
+        .detail-title {
+            margin: 0 0 6px;
+            font-size: 17px;
+            font-weight: 760;
+            line-height: 1.4;
+        }
+
+        .detail-why {
+            color: #d9e2ec;
+            border-left: 3px solid var(--cyan);
+            background: #111a21;
+            padding: 10px 12px;
+            line-height: 1.75;
+            font-size: 13px;
+            margin: 10px 0 14px;
+        }
+
+        .detail-block {
+            margin: 14px 0;
+        }
+
+        .detail-block h3 {
+            margin: 0 0 8px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 760;
+            text-transform: uppercase;
+        }
+
+        .agent-row,
+        .vote-row,
+        .patch-row,
+        .evidence-row,
+        .log-row {
+            padding: 10px 11px;
+            margin-bottom: 8px;
+        }
+
+        .row-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 740;
+        }
+
+        .row-text {
+            color: #d5dee8;
+            font-size: 13px;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .tag-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .tag {
+            max-width: 100%;
+            min-height: 24px;
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 7px;
+            border: 1px solid var(--line);
+            background: #11171d;
+            color: var(--muted);
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        details {
+            margin-top: 8px;
+        }
+
+        summary {
+            cursor: pointer;
+            color: var(--cyan);
+            font-size: 12px;
+        }
+
+        .mono {
+            font-family: "Cascadia Mono", Consolas, monospace;
+        }
+
+        .log {
+            max-height: 230px;
+            overflow: auto;
+            padding-right: 2px;
+        }
+
+        /*
+         * 盲审区。
+         * 复用旧 0324 demo 的思想：只比较“诊疗经过”，前端随机打乱 A/B，
+         * 用户点击后才显示 A/B 对应生成版还是原始版。
+         */
+        .blind {
+            margin-top: 14px;
+            border: 1px solid var(--line);
+            background: var(--panel);
+            box-shadow: var(--shadow);
+        }
+
+        .blind-body {
+            padding: 14px;
+        }
+
+        .blind-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .compare-card {
+            min-height: 210px;
+            padding: 12px;
+            cursor: pointer;
+            transition: border-color .18s ease, background .18s ease;
+        }
+
+        .compare-card:hover,
+        .compare-card.selected {
+            border-color: var(--violet);
+            background: #211d2f;
+        }
+
+        .compare-text {
+            margin-top: 9px;
+            color: #dfe7f0;
+            font-size: 13px;
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        .empty {
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        /* 中等屏幕：三栏改成纵向堆叠，避免内容在窄屏被挤到不可读。 */
+        @media (max-width: 1160px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+            .panel {
+                min-height: 420px;
+            }
+            .topbar {
+                grid-template-columns: 1fr;
+            }
+            .runbar {
+                justify-content: flex-start;
+            }
+        }
+
+        /* 手机屏幕：指标条和盲审 A/B 改成单列，tab 允许横向滚动。 */
+        @media (max-width: 720px) {
+            .app {
+                width: calc(100vw - 20px);
+                padding-top: 10px;
+            }
+            .patient-strip,
+            .blind-grid {
+                grid-template-columns: 1fr;
+            }
+            .tabs {
+                overflow-x: auto;
+            }
+            .tab {
+                flex: 0 0 auto;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <!--
+        顶部控制区：
+        - 选择最大投票轮数；
+        - 启动主流程；
+        - 展示当前整体状态。
+        业务数据都不放在这里，方便三栏主工作区保持专注。
+    -->
+    <header class="topbar">
+        <div class="brand">
+            <h1>出院小结生成与多智能体审查 Demo</h1>
+            <div class="sub">证据时间线、字段级解释、Agent 投票、候选病历片段、Judge patch 一屏联动</div>
+            <div class="safety-note">生成内容不是自动诊断，仅供医生复核与文书质控参考。</div>
+        </div>
+        <div class="runbar">
+            <label for="max_loops" class="panel-meta">最大投票轮数</label>
+            <select id="max_loops" class="select">
+                <option value="3" selected>3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+            </select>
+            <button id="start_btn" class="button primary" disabled>开始生成</button>
+            <span id="status_badge" class="status-pill">等待文件</span>
+        </div>
+    </header>
+
+    <!--
+        主工作区：
+        三栏分别对应 demo paper 里最重要的三个视角：
+        左：病历证据时间线；中：最终出院小结；右：Agent/Judge 审计。
+    -->
+    <main class="workspace">
+        <!-- 左栏：文件上传 + 证据时间线。运行前显示上传卡片，运行后渲染 timeline。 -->
+        <aside class="panel">
+            <div class="panel-header">
+                <h2>病历证据时间线</h2>
+                <span id="patient_badge" class="panel-meta">未载入</span>
+            </div>
+            <div class="panel-body left-body">
+                <div class="upload-grid">
+                    <label class="upload-tile" data-tile="folder">
+                        <span class="tile-title">选择病例目录</span>
+                        <span class="tile-file" data-file-name="folder">自动匹配四类 Excel</span>
+                        <input type="file" id="file_folder" accept=".xlsx,.xls" webkitdirectory directory multiple>
+                    </label>
+                    <label class="upload-tile" data-tile="adm">
+                        <span class="tile-title">首次病程录 / 入院记录（首次优先，入院展示）</span>
+                        <span class="tile-file" data-file-name="adm">未选择</span>
+                        <input type="file" id="file_adm" accept=".xlsx,.xls">
+                    </label>
+                    <label class="upload-tile" data-tile="round">
+                        <span class="tile-title">查房记录</span>
+                        <span class="tile-file" data-file-name="round">未选择</span>
+                        <input type="file" id="file_round" accept=".xlsx,.xls">
+                    </label>
+                    <label class="upload-tile" data-tile="exam">
+                        <span class="tile-title">检查报告</span>
+                        <span class="tile-file" data-file-name="exam">未选择</span>
+                        <input type="file" id="file_exam" accept=".xlsx,.xls">
+                    </label>
+                    <label class="upload-tile" data-tile="lab">
+                        <span class="tile-title">检验报告</span>
+                        <span class="tile-file" data-file-name="lab">未选择</span>
+                        <input type="file" id="file_lab" accept=".xlsx,.xls">
+                    </label>
+                </div>
+
+                <div class="section-title">
+                    <span>Timeline</span>
+                    <span id="timeline_count">0 条</span>
+                </div>
+                <div id="timeline" class="timeline">
+                    <div class="empty">上传并运行后，这里显示按日期排列的病历证据。</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 中栏：按字段展示出院小结。字段行由 JS 动态生成，点击后联动右侧解释面板。 -->
+        <section class="panel">
+            <div class="panel-header">
+                <h2>出院小结</h2>
+                <div class="summary-tools">
+                    <span id="summary_state" class="panel-meta">尚未生成</span>
+                    <button id="copy_btn" class="button" disabled>复制终稿</button>
+                </div>
+            </div>
+            <div class="panel-body summary-body">
+                <div class="patient-strip">
+                    <div class="metric">
+                        <div class="metric-label">患者 ID</div>
+                        <div id="metric_patient" class="metric-value">-</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">投票轮数</div>
+                        <div id="metric_rounds" class="metric-value">-</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">0604 status</div>
+                        <div id="metric_final_status" class="metric-value">-</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">rejects</div>
+                        <div id="metric_rejects" class="metric-value">-</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">Judge patch</div>
+                        <div id="metric_patches" class="metric-value">-</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">耗时</div>
+                        <div id="metric_time" class="metric-value">-</div>
+                    </div>
+                </div>
+                <div id="summary_fields" class="field-list">
+                    <div class="empty">终稿字段会显示为可点击行。点击任一字段查看候选片段、反对意见和 patch。</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 右栏：审计面板。tab 内容全部由 JS 根据 SSE 事件动态填充。 -->
+        <aside class="panel">
+            <div class="panel-header">
+                <h2>Agent 审计面板</h2>
+                <span id="audit_meta" class="panel-meta">待命</span>
+            </div>
+            <div class="tabs">
+                <button class="tab active" data-tab="field">字段解释</button>
+                <button class="tab" data-tab="quality">质控结果</button>
+                <button class="tab" data-tab="votes">Agent 投票</button>
+                <button class="tab" data-tab="evidence">候选片段</button>
+                <button class="tab" data-tab="patches">Judge patch</button>
+                <button class="tab" data-tab="trace">0604 Trace</button>
+                <button class="tab" data-tab="log">运行日志</button>
+            </div>
+            <div class="right-content">
+                <div id="tab_field" class="tab-panel"></div>
+                <div id="tab_quality" class="tab-panel" hidden></div>
+                <div id="tab_votes" class="tab-panel" hidden></div>
+                <div id="tab_evidence" class="tab-panel" hidden></div>
+                <div id="tab_patches" class="tab-panel" hidden></div>
+                <div id="tab_trace" class="tab-panel" hidden></div>
+                <div id="tab_log" class="tab-panel" hidden>
+                    <div id="log" class="log"></div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!--
+        底部盲审区：
+        保留原界面的“原始版 vs 生成版”随机 A/B 对比，但只比较诊疗经过；
+        这能服务论文 demo 中的人评/盲评展示。
+    -->
+    <section class="blind">
+        <div class="panel-header">
+            <h2>盲审对比</h2>
+            <span id="blind_status" class="panel-meta">终稿完成后可用</span>
+        </div>
+        <div class="blind-body">
+            <div class="runbar" style="justify-content:flex-start;margin-bottom:12px;">
+                <label class="upload-tile" data-tile="discharge" style="width:min(360px,100%);">
+                    <span class="tile-title">原始出院小结（仅盲审，不进 Agent）</span>
+                    <span class="tile-file" data-file-name="discharge">未选择</span>
+                    <input type="file" id="file_discharge" accept=".xlsx,.xls">
+                </label>
+                <button id="blind_btn" class="button secondary" disabled>生成 A/B 盲审</button>
+                <span id="blind_result" class="panel-meta"></span>
+            </div>
+            <div id="blind_grid" class="blind-grid" hidden>
+                <div id="compare_a" class="compare-card" data-compare="0">
+                    <span class="badge">版本 A</span>
+                    <div id="compare_a_text" class="compare-text"></div>
+                </div>
+                <div id="compare_b" class="compare-card" data-compare="1">
+                    <span class="badge">版本 B</span>
+                    <div id="compare_b_text" class="compare-text"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script>
+    /*
+     * 前端状态区。
+     * files 保存用户选择的本地文件；state 保存后端 SSE 推来的可解释轨迹。
+     * 所有 render 函数只读 state，这样界面刷新逻辑比较集中。
+     */
+    const files = { adm: [], round: [], exam: [], lab: [], discharge: [] };
+    const state = {
+        patientId: "",
+        summary: {},
+        finalText: "",
+        fieldExplanations: {},
+        selectedField: "",
+        evidence: {},
+        votes: [],
+        objections: [],
+        patches: [],
+        trace: {},
+        traceCounts: {},
+        kgTrace: {},
+        qualityChecks: {},
+        finalStatus: "",
+        logs: [],
+        compareChoices: []
+    };
+
+    /*
+     * 字段显示顺序与后端 FIELD_ORDER 对齐。
+     * 如果 summary 中出现新字段，renderSummary 会把它追加到列表末尾。
+     */
+    const fieldOrder = [
+        "性别", "年龄", "住院号", "病理号", "入院时间", "出院时间",
+        "入院情况（包括主要症状和体征）", "查体", "入院诊断",
+        "检验结果（包括入院和出院时主要检验情况及日期）",
+        "特殊检查（包括X线、心电图、内窥镜、同位素等检查及日期）",
+        "诊疗经过（包括手术情况及日期）", "出院诊断",
+        "出院情况（包括主要症状和体征）", "出院医嘱", "医师签名"
+    ];
+
+    /*
+     * 前端兜底字段模块映射。
+     * final 事件到达前，后端还没有生成 fieldExplanations；这时中栏字段仍然
+     * 能显示“档案/诊疗经过/特殊检查/检验结果”，不会出现“其他”。
+     */
+    const fieldModules = {};
+    [
+        "性别", "年龄", "住院号", "病理号", "入院时间", "出院时间",
+        "入院情况（包括主要症状和体征）", "查体", "入院诊断",
+        "出院诊断", "出院情况（包括主要症状和体征）", "出院医嘱", "医师签名"
+    ].forEach((field) => fieldModules[field] = { category: "档案", category_key: "archive", agent: "Agent1", label: "档案管理员" });
+    fieldModules["诊疗经过（包括手术情况及日期）"] = { category: "诊疗经过", category_key: "course", agent: "Agent2", label: "临床病程医生" };
+    fieldModules["特殊检查（包括X线、心电图、内窥镜、同位素等检查及日期）"] = { category: "特殊检查", category_key: "exam", agent: "Agent3", label: "特殊检查提取员" };
+    fieldModules["检验结果（包括入院和出院时主要检验情况及日期）"] = { category: "检验结果", category_key: "lab", agent: "Agent4", label: "检验结果录入员" };
+
+    /* DOM 快捷函数，减少大量 document.getElementById 重复书写。 */
+    const $ = (id) => document.getElementById(id);
+
+    /*
+     * 所有后端文本进入 innerHTML 前都必须 escape。
+     * 病历和 LLM 输出都当作不可信文本处理，防止 HTML 注入破坏页面。
+     */
+    function escapeHtml(value) {
+        return String(value ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#039;");
+    }
+
+    /* 把普通文本转成可放入 HTML 的文本，并保留换行显示。 */
+    function formatText(value) {
+        return escapeHtml(value || "").replace(/\n/g, "<br>");
+    }
+
+    /* 生成卡片/字段行中的短预览，避免长段落撑开布局。 */
+    function shortText(value, limit = 150) {
+        const text = String(value || "").replace(/\s+/g, " ").trim();
+        return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
+    }
+
+    /* 更新顶部状态胶囊；tone 只控制颜色，不影响流程状态。 */
+    function setStatus(text, tone = "") {
+        const badge = $("status_badge");
+        badge.textContent = text;
+        badge.style.color = tone === "ok" ? "var(--green)" : tone === "warn" ? "var(--amber)" : tone === "bad" ? "var(--red)" : "var(--muted)";
+    }
+
+    /* 判断某个文件槽是否已经有文件；目录上传时一个槽可能对应多份 Excel。 */
+    function hasFiles(key) {
+        return Array.isArray(files[key]) && files[key].length > 0;
+    }
+
+    /* 更新上传卡片文案。多文件时显示数量和前几个文件名，避免卡片被长路径撑开。 */
+    function updateFileTile(key) {
+        const tile = document.querySelector(`[data-tile="${key}"]`);
+        const label = document.querySelector(`[data-file-name="${key}"]`);
+        if (!tile || !label) return;
+        const selected = files[key] || [];
+        if (selected.length) {
+            tile.classList.add("ready");
+            const names = selected.slice(0, 2).map((file) => file.name).join("，");
+            label.textContent = selected.length > 2 ? `${selected.length} 个文件：${names}…` : names;
+        } else {
+            tile.classList.remove("ready");
+            label.textContent = key === "folder" ? "自动匹配四类 Excel" : "未选择";
+        }
+    }
+
+    /* 根据文件选择和终稿状态启停按钮。主流程需要四类病例文件，盲审还需要原始小结和终稿。 */
+    function refreshButtons() {
+        const ready = hasFiles("adm") && hasFiles("round") && hasFiles("exam") && hasFiles("lab");
+        $("start_btn").disabled = !ready;
+        $("blind_btn").disabled = !(hasFiles("discharge") && state.finalText && hasFiles("adm"));
+        if (!ready && !state.finalText) setStatus("等待文件");
+    }
+
+    /*
+     * 绑定文件选择控件。
+     * 每个 label/upload-tile 都靠 data-tile 和 data-file-name 与 input 对应；
+     * 选中文件后更新 files 状态和卡片显示。
+     */
+    function bindFile(key, inputId) {
+        const input = $(inputId);
+        input.addEventListener("change", (event) => {
+            const file = event.target.files[0];
+            files[key] = file ? [file] : [];
+            updateFileTile(key);
+            refreshButtons();
+        });
+    }
+
+    bindFile("adm", "file_adm");
+    bindFile("round", "file_round");
+    bindFile("exam", "file_exam");
+    bindFile("lab", "file_lab");
+    bindFile("discharge", "file_discharge");
+
+    /*
+     * 目录上传分类。
+     * 浏览器不会把真实本地路径交给后端，但 webkitdirectory 会把目录下的
+     * File 列表交给前端。这里按文件名/相对路径识别根目录预处理脚本中的
+     * 常见文件：首次病程录、入院记录、查房记录、放射/心电/超声检查、
+     * 检验报告、微生物、药敏、出院小结。
+     */
+    function classifyFolderFile(file) {
+        const path = `${file.webkitRelativePath || ""}/${file.name}`.toLowerCase();
+        if (!/\.xlsx?$/.test(file.name.toLowerCase())) return "";
+        if (path.includes("出院小结") || path.includes("discharge")) return "discharge";
+        if (path.includes("查房") || path.includes("round")) return "round";
+        if (path.includes("首次病程") || path.includes("入院记录") || path.includes("admission") || path.includes("adm")) return "adm";
+        if (path.includes("检验报告") || path.includes("微生物") || path.includes("药敏") || path.includes("lab")) return "lab";
+        if (path.includes("放射") || path.includes("心电") || path.includes("肺功能") || path.includes("超声") || path.includes("内镜") || path.includes("病理") || path.includes("检查") || path.includes("exam")) return "exam";
+        return "";
+    }
+
+    /* 入院/首次材料最多保留两份：首次病程录优先，同时保留入院记录用于预处理展示。 */
+    function chooseAdmissionFiles(list) {
+        const filePath = (file) => `${file.webkitRelativePath || ""}/${file.name}`.toLowerCase();
+        const firstCourse = list.filter((file) => filePath(file).includes("首次病程"));
+        const admission = list.filter((file) => filePath(file).includes("入院记录") || filePath(file).includes("admission") || filePath(file).includes("adm"));
+        if (firstCourse.length) return firstCourse.slice(0, 1).concat(admission.slice(0, 1));
+        if (admission.length) return admission.slice(0, 1);
+        return list.slice(0, 1);
+    }
+
+    /* 检查材料优先使用补充文件三张新表，自动忽略旧版“检查报告.xlsx”。 */
+    function chooseExamFiles(list) {
+        const filePath = (file) => `${file.webkitRelativePath || ""}/${file.name}`.toLowerCase();
+        const preferred = list.filter((file) => ["放射", "心电", "肺功能", "超声", "内镜", "病理"].some((key) => filePath(file).includes(key)));
+        return preferred.length ? preferred : list;
+    }
+
+    /* 检验材料优先使用“检验报告_补充/微生物/药敏”，自动忽略旧版“检验报告.xlsx”。 */
+    function chooseLabFiles(list) {
+        const filePath = (file) => `${file.webkitRelativePath || ""}/${file.name}`.toLowerCase();
+        const preferred = list.filter((file) => filePath(file).includes("检验报告_补充") || filePath(file).includes("微生物") || filePath(file).includes("药敏"));
+        return preferred.length ? preferred : list;
+    }
+
+    $("file_folder").addEventListener("change", (event) => {
+        const picked = Array.from(event.target.files || []);
+        const matched = { adm: [], round: [], exam: [], lab: [], discharge: [] };
+        picked.forEach((file) => {
+            const key = classifyFolderFile(file);
+            if (key) matched[key].push(file);
+        });
+        const rawAdmissionCount = matched.adm.length;
+        const rawExamCount = matched.exam.length;
+        const rawLabCount = matched.lab.length;
+        matched.adm = chooseAdmissionFiles(matched.adm);
+        matched.exam = chooseExamFiles(matched.exam);
+        matched.lab = chooseLabFiles(matched.lab);
+        ["adm", "round", "exam", "lab", "discharge"].forEach((key) => {
+            if (matched[key].length) {
+                files[key] = matched[key];
+                updateFileTile(key);
+            }
+        });
+        const folderLabel = document.querySelector(`[data-file-name="folder"]`);
+        const folderTile = document.querySelector(`[data-tile="folder"]`);
+        const totalMatched = Object.values(matched).reduce((sum, list) => sum + list.length, 0);
+        if (totalMatched) {
+            folderTile.classList.add("ready");
+            folderLabel.textContent = `已匹配 ${totalMatched} 个 Excel`;
+            const ignoredAdmission = Math.max(0, rawAdmissionCount - matched.adm.length);
+            const ignoredExam = Math.max(0, rawExamCount - matched.exam.length);
+            const ignoredLab = Math.max(0, rawLabCount - matched.lab.length);
+            const admissionNote = ignoredAdmission ? `入院/首次保留 ${matched.adm.length} 个展示文件，忽略 ${ignoredAdmission} 个重复文件。` : `入院/首次 ${matched.adm.length}。`;
+            const ignoredNote = (ignoredExam || ignoredLab) ? ` 已忽略旧检查 ${ignoredExam} 个、旧检验 ${ignoredLab} 个。` : "";
+            log(`目录已自动匹配：${admissionNote} 查房 ${matched.round.length}，检查 ${matched.exam.length}，检验 ${matched.lab.length}。${ignoredNote}`, "ok");
+        } else {
+            folderTile.classList.remove("ready");
+            folderLabel.textContent = "未识别到可用 Excel";
+            log("目录中没有识别到病例 Excel，请检查文件名。", "warn");
+        }
+        refreshButtons();
+    });
+
+    /* 右侧审计面板 tab 切换。 */
+    document.querySelectorAll(".tab").forEach((button) => {
+        button.addEventListener("click", () => showTab(button.dataset.tab));
+    });
+
+    /* 显示指定 tab，并隐藏其他 tab-panel。 */
+    function showTab(tabName) {
+        document.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tabName));
+        document.querySelectorAll(".tab-panel").forEach((panel) => panel.hidden = true);
+        $(`tab_${tabName}`).hidden = false;
+    }
+
+    /* 追加一条运行日志到 state，随后重绘日志面板。 */
+    function log(message, tone = "") {
+        const row = { time: new Date().toLocaleTimeString(), message, tone };
+        state.logs.push(row);
+        renderLog();
+    }
+
+    /* 渲染运行日志 tab；日志由 SSE 事件和前端异常共同写入。 */
+    function renderLog() {
+        $("log").innerHTML = state.logs.map((item) => {
+            const color = item.tone === "bad" ? "var(--red)" : item.tone === "ok" ? "var(--green)" : item.tone === "warn" ? "var(--amber)" : "var(--muted)";
+            return `<div class="log-row"><div class="row-head"><span>${escapeHtml(item.time)}</span><span style="color:${color}">${escapeHtml(item.tone || "info")}</span></div><div class="row-text">${formatText(item.message)}</div></div>`;
+        }).join("") || `<div class="empty">暂无日志。</div>`;
+        $("log").scrollTop = $("log").scrollHeight;
+    }
+
+    /* 渲染左侧病历证据时间线。timeline 数据来自后端 build_timeline。 */
+    function renderTimeline(timeline) {
+        $("timeline_count").textContent = `${timeline.length} 条`;
+        $("timeline").innerHTML = timeline.map((item) => `
+            <div class="timeline-item">
+                <div class="date-chip">${escapeHtml(item.date)}</div>
+                <div>
+                    <div class="timeline-title">${escapeHtml(item.source)} <span class="badge ${escapeHtml(item.input_role_key || "metadata")}">${escapeHtml(item.input_role || "进入 Agent")}</span></div>
+                    <div class="timeline-preview">${escapeHtml(item.preview)}</div>
+                    <details>
+                        <summary>查看原文</summary>
+                        <div class="row-text">${formatText(item.content)}</div>
+                    </details>
+                </div>
+            </div>
+        `).join("");
+    }
+
+    /* 根据字段责任模块生成中栏字段 badge：档案/诊疗经过/特殊检查/检验结果。 */
+    function fieldStatus(field, explain) {
+        const fallback = fieldModules[field] || {};
+        const category = explain?.category || fallback.category || "初稿";
+        const cls = explain?.category_key || fallback.category_key || "metadata";
+        return `<span class="badge ${cls}">${escapeHtml(category)}</span>`;
+    }
+
+    /* 当前选中字段所属模块；投票和候选片段 tab 会优先只展示该责任 Agent。 */
+    function selectedFieldModule() {
+        if (!state.selectedField) return null;
+        const explain = state.fieldExplanations[state.selectedField] || {};
+        const fallback = fieldModules[state.selectedField] || {};
+        const agent = explain.agents?.[0]?.name || fallback.agent || "";
+        return agent ? {
+            agent,
+            label: explain.agents?.[0]?.label || fallback.label || agent,
+            category: explain.category || fallback.category || "初稿"
+        } : null;
+    }
+
+    /*
+     * 渲染中栏出院小结字段列表。
+     * 每个字段是一行按钮，点击后 selectField 会更新右侧“字段解释”。
+     */
+    function renderSummary() {
+        const summary = state.summary || {};
+        const keys = fieldOrder.filter((key) => key in summary).concat(Object.keys(summary).filter((key) => !fieldOrder.includes(key)));
+        if (!keys.length) {
+            $("summary_fields").innerHTML = `<div class="empty">终稿字段会显示为可点击行。点击任一字段查看候选片段、反对意见和 patch。</div>`;
+            return;
+        }
+        $("summary_fields").innerHTML = keys.map((key) => {
+            const explain = state.fieldExplanations[key] || {};
+            const active = state.selectedField === key ? "active" : "";
+            return `
+                <button class="field-row ${active}" data-field="${escapeHtml(key)}">
+                    <div class="field-name">${escapeHtml(key)}</div>
+                    ${fieldStatus(key, explain)}
+                    <div class="field-value">${formatText(shortText(summary[key], 230))}</div>
+                </button>
+            `;
+        }).join("");
+        // 由于字段行是 innerHTML 动态生成的，必须每次渲染后重新绑定点击事件。
+        document.querySelectorAll(".field-row").forEach((row) => {
+            row.addEventListener("click", () => selectField(row.dataset.field));
+        });
+    }
+
+    /* 选择一个字段，并把右侧 tab 自动切回字段解释。 */
+    function selectField(field) {
+        state.selectedField = field;
+        renderSummary();
+        renderFieldDetail();
+        renderVotes();
+        renderEvidence();
+        showTab("field");
+    }
+
+    /*
+     * 渲染字段级解释面板。
+     * 数据结构来自后端 build_field_explanations：责任 Agent、候选片段、反对意见、
+     * patch 前后变化都已经按字段聚合好了。
+     */
+    function renderFieldDetail() {
+        const box = $("tab_field");
+        if (!state.selectedField) {
+            box.innerHTML = `<div class="empty">点击中间任一字段后，这里显示字段级解释。</div>`;
+            return;
+        }
+        const explain = state.fieldExplanations[state.selectedField] || {};
+        const fallbackModule = fieldModules[state.selectedField] || {};
+        const displayExplain = {
+            ...explain,
+            category: explain.category || fallbackModule.category || "初稿",
+            category_key: explain.category_key || fallbackModule.category_key || "metadata",
+            agents: (explain.agents && explain.agents.length) ? explain.agents : (
+                fallbackModule.agent ? [{ name: fallbackModule.agent, label: fallbackModule.label }] : []
+            ),
+            why: explain.why || (
+                fallbackModule.category
+                    ? `该字段属于${fallbackModule.category}模块，当前仍处于初稿/处理中；终稿完成后会显示候选片段、投票和 Judge patch 轨迹。`
+                    : "当前仍处于初稿/处理中；终稿完成后会显示完整解释。"
+            ),
+            status_text: explain.status_text || "初稿/处理中",
+            evidence_coverage: explain.evidence_coverage || { label: "终稿完成后显示候选病历片段覆盖情况", record_count: 0 }
+        };
+        // 责任 Agent 区块：所有出院小结字段都归入 Agent1-4 的生成/抽取模块。
+        const agents = (displayExplain.agents || []).map((item) => `<span class="tag">${escapeHtml(item.name)} · ${escapeHtml(item.label)}</span>`).join("") || `<span class="tag">系统字段</span>`;
+        const coverage = displayExplain.evidence_coverage || {};
+        const coverageTag = `<span class="tag">${escapeHtml(coverage.label || "未生成覆盖状态")}${coverage.record_count ? ` · ${escapeHtml(coverage.record_count)} 条` : ""}</span>`;
+        // 候选片段区块：展示生成/审查时参考到的病历片段，并允许展开 full_text。
+        const evidence = (displayExplain.evidence || []).map((item) => `
+            <div class="evidence-row">
+                <div class="row-head"><span>${escapeHtml(item.label || item.agent || "候选片段")}</span><span>${escapeHtml(item.date || "")}</span></div>
+                <div class="tag-list">
+                    <span class="tag">${escapeHtml(item.source_type || "病历资料")}</span>
+                    ${item.source_record_id ? `<span class="tag">source_record_id: ${escapeHtml(item.source_record_id)}</span>` : ""}
+                    ${item.score !== "" && item.score !== undefined ? `<span class="tag">相似度: ${escapeHtml(item.score)}</span>` : ""}
+                </div>
+                <div class="row-text">${formatText(item.preview || "")}</div>
+                ${item.content ? `<details><summary>展开候选片段</summary><div class="row-text">${formatText(item.content)}</div></details>` : ""}
+            </div>
+        `).join("") || `<div class="empty">${displayExplain.category === "档案" ? "档案字段由 Agent1 从档案域抽取或模板拼接；本次没有额外可展开的候选片段。" : "本责任模块本次没有可展开的候选片段。"}</div>`;
+        // 反对意见区块：只展示通过后端过滤的有效 objections。
+        const objections = (displayExplain.objections || []).map((item) => `
+            <div class="vote-row">
+                <div class="row-head"><span>${escapeHtml(item.agent)} · 第 ${escapeHtml(item.round)} 轮</span><span class="badge challenged">${escapeHtml(item.field || "")}</span></div>
+                <div class="row-text">${formatText(item.reason || item.error_type || "反对意见未写明原因")}</div>
+                ${item.evidence_quote ? `<div class="tag-list"><span class="tag">引用片段：${escapeHtml(item.evidence_quote)}</span></div>` : ""}
+            </div>
+        `).join("") || `<div class="empty">没有触发有效反对意见。</div>`;
+        // patch 区块：展示 Judge 对该字段的局部修改，以及 before/after。
+        const patches = (displayExplain.patches || []).map((item) => `
+            <div class="patch-row">
+                <div class="row-head"><span>第 ${escapeHtml(item.round)} 轮 Judge</span><span class="badge revised">${escapeHtml(item.patch?.fix_action || "")}</span></div>
+                <div class="row-text">原因：${formatText(item.patch?.reason || "")}</div>
+                <details><summary>查看前后变化</summary><div class="row-text">Before:<br>${formatText(item.before || "")}<br><br>After:<br>${formatText(item.after || "")}</div></details>
+            </div>
+        `).join("") || `<div class="empty">未触发 Judge patch。</div>`;
+
+        box.innerHTML = `
+            <h3 class="detail-title">${escapeHtml(state.selectedField)}</h3>
+            <div>${fieldStatus(state.selectedField, displayExplain)}</div>
+            <div class="detail-why">${formatText(displayExplain.why || "暂无解释。")}</div>
+            <div class="detail-block"><h3>责任 Agent</h3><div class="tag-list">${agents}</div></div>
+            <div class="detail-block"><h3>质控状态</h3><div class="tag-list"><span class="tag">${escapeHtml(displayExplain.status_text || "未触发修订")}</span></div></div>
+            <div class="detail-block"><h3>候选病历片段覆盖</h3><div class="tag-list">${coverageTag}</div>${evidence}</div>
+            <div class="detail-block"><h3>反对意见</h3>${objections}</div>
+            <div class="detail-block"><h3>最后修改</h3>${patches}</div>
+        `;
+    }
+
+    /* 渲染确定性质控结果。这里只展示结构化线索，不自动修改医学内容。 */
+    function renderQuality() {
+        const quality = state.qualityChecks || {};
+        const items = quality.items || [];
+        const kg = state.kgTrace || {};
+        const kgBlock = kg.entity_count !== undefined ? `
+            <div class="detail-block">
+                <h3>KG 病例局部图谱</h3>
+                <div class="tag-list">
+                    <span class="tag">实体: ${escapeHtml(kg.entity_count ?? 0)}</span>
+                    <span class="tag">关系: ${escapeHtml(kg.edge_count ?? 0)}</span>
+                </div>
+                <div class="tag-list">${(kg.entities || []).slice(0, 18).map((entity) => `<span class="tag">${escapeHtml(entity)}</span>`).join("") || '<span class="tag">暂无实体</span>'}</div>
+            </div>
+        ` : "";
+        if (!items.length) {
+            $("tab_quality").innerHTML = quality.issue_count === 0
+                ? `${kgBlock}<div class="empty">未发现结构化质控线索。生成内容仍需医生复核。</div>`
+                : `${kgBlock}<div class="empty">终稿完成后显示确定性质控结果。若无问题，将显示未发现结构化质控线索。</div>`;
+            return;
+        }
+        const summary = `
+            ${kgBlock}
+            <div class="detail-why">质控结果只作为待医生复核的问题线索，不会自动修改出院小结内容。</div>
+            <div class="tag-list">
+                <span class="tag">问题总数: ${escapeHtml(quality.issue_count ?? items.length)}</span>
+                <span class="tag">错误: ${escapeHtml(quality.error_count ?? 0)}</span>
+                <span class="tag">提醒: ${escapeHtml(quality.warning_count ?? 0)}</span>
+            </div>
+        `;
+        const rows = items.map((item) => {
+            const cls = item.severity === "error" ? "challenged" : "revised";
+            const label = item.severity === "error" ? "需复核" : "提醒";
+            return `
+                <div class="vote-row">
+                    <div class="row-head"><span>${escapeHtml(item.field || "全局")}</span><span class="badge ${cls}">${label}</span></div>
+                    <div class="row-text">${formatText(item.message || "")}</div>
+                    ${item.value_preview ? `<details><summary>查看字段预览</summary><div class="row-text">${formatText(item.value_preview)}</div></details>` : ""}
+                </div>
+            `;
+        }).join("");
+        $("tab_quality").innerHTML = `${summary}${rows}`;
+    }
+
+    /* 渲染完整 Agent 投票历史 tab，包括赞成/反对、字段、原因和原始 vote JSON。 */
+    function renderVotes() {
+        const module = selectedFieldModule();
+        const voteItems = module ? state.votes.filter((item) => item.agent === module.agent) : state.votes;
+        const rows = voteItems.map((item) => {
+            const decision = item.decision === "reject" ? "反对" : "赞成";
+            const cls = item.decision === "reject" ? "challenged" : "accepted";
+            const fieldText = item.field || `${item.category || module?.category || "责任模块"}整体核查`;
+            return `
+                <div class="vote-row">
+                    <div class="row-head"><span>第 ${escapeHtml(item.round)} 轮 · ${escapeHtml(item.agent)} · ${escapeHtml(item.label)}</span><span class="badge ${cls}">${decision}</span></div>
+                    <div class="row-text">审核范围：${escapeHtml(fieldText)}<br>原因：${formatText(item.reason || item.parsed?.error_type || "")}</div>
+                    ${item.evidence_quote ? `<div class="tag-list"><span class="tag">引用片段：${escapeHtml(item.evidence_quote)}</span></div>` : ""}
+                    <details><summary>查看原始 vote JSON</summary><div class="row-text mono">${formatText(JSON.stringify(item.parsed || {}, null, 2))}</div></details>
+                </div>
+            `;
+        }).join("");
+        const prefix = module ? `<div class="detail-why">当前字段属于${escapeHtml(module.category)}模块，这里只显示 ${escapeHtml(module.agent)} · ${escapeHtml(module.label)} 的核查记录。</div>` : "";
+        $("tab_votes").innerHTML = rows ? `${prefix}${rows}` : `<div class="empty">${module ? "该字段的责任 Agent 尚未产生投票记录。" : "投票开始后显示 Agent 决策。"}</div>`;
+    }
+
+    /* 渲染候选病历片段 tab：每个 Agent 一组 query chips + 命中片段卡片。 */
+    function renderEvidence() {
+        const module = selectedFieldModule();
+        const agents = module
+            ? Object.values(state.evidence || {}).filter((agent) => agent.agent === module.agent)
+            : Object.values(state.evidence || {});
+        const html = agents.map((agent) => {
+            const baseQueries = new Set(agent.base_queries || []);
+            const queries = (agent.queries || []).map((q) => `<span class="tag">${baseQueries.has(q) ? "" : "KG扩展 · "}${escapeHtml(q)}</span>`).join("");
+            const records = (agent.records || []).map((record) => {
+                const chunks = record.matched_chunks || record.chunks || [];
+                const chunkText = chunks.map((chunk) => chunk.chunk_text || "").filter(Boolean).join("\n\n");
+                const fullText = record.full_text || chunkText;
+                return `
+                    <div class="evidence-row">
+                        <div class="row-head"><span>${escapeHtml(record.source_name || record.title || "候选片段")}</span><span>${escapeHtml(record.record_time || "")}</span></div>
+                        <div class="tag-list">
+                            <span class="tag">${escapeHtml(record.source_type || "病历资料")}</span>
+                            ${record.source_record_id ? `<span class="tag">source_record_id: ${escapeHtml(record.source_record_id)}</span>` : ""}
+                            ${record.best_score !== "" && record.best_score !== undefined ? `<span class="tag">相似度: ${escapeHtml(record.best_score)}</span>` : ""}
+                        </div>
+                        <div class="row-text">${formatText(shortText(fullText, 260))}</div>
+                        ${fullText ? `<details><summary>展开候选片段</summary><div class="row-text">${formatText(fullText)}</div></details>` : ""}
+                    </div>
+                `;
+            }).join("") || `<div class="empty">${agent.searched ? "本责任 Agent 已检索，但没有命中可展示候选片段。" : "本责任 Agent 未触发检索。"}</div>`;
+            return `
+                <div class="agent-row">
+                    <div class="row-head"><span>${escapeHtml(agent.agent)} · ${escapeHtml(agent.label)} · ${escapeHtml(agent.category || "")}</span><span>${escapeHtml(agent.latest_evidence_date || "")}</span></div>
+                    <div class="tag-list">${queries || '<span class="tag">未生成检索词</span>'}</div>
+                </div>
+                ${records}
+            `;
+        }).join("");
+        const prefix = module ? `<div class="detail-why">当前字段属于${escapeHtml(module.category)}模块，这里只显示 ${escapeHtml(module.agent)} 生成/审查时参考到的候选病历片段。</div>` : "";
+        $("tab_evidence").innerHTML = html ? `${prefix}${html}` : `<div class="empty">${module ? "该字段的责任 Agent 尚未产生候选片段。" : "检索完成后显示每个 Agent 的 query 和候选病历片段。"}</div>`;
+    }
+
+    /* 渲染 Judge patch tab，展示每轮生成/应用 patch 的数量和字段前后变化。 */
+    function renderPatches() {
+        const html = state.patches.map((patchRound) => {
+            const patches = (patchRound.patches || []).map((patch) => `
+                <div class="patch-row">
+                    <div class="row-head"><span>${escapeHtml(patch.field || "-")}</span><span class="badge revised">${escapeHtml(patch.fix_action || "")}</span></div>
+                    <div class="row-text">原因：${formatText(patch.reason || "")}<br>bad_span：${formatText(patch.bad_span || "")}<br>rewrite：${formatText(patch.suggested_rewrite || patch.append_text || "")}</div>
+                </div>
+            `).join("") || `<div class="empty">Judge 未生成可应用 patch。</div>`;
+            const changed = (patchRound.changed_fields || []).map((item) => `
+                <details>
+                    <summary>${escapeHtml(item.field_long || item.field)} 的前后变化</summary>
+                    <div class="row-text">Before:<br>${formatText(item.before || "")}<br><br>After:<br>${formatText(item.after || "")}</div>
+                </details>
+            `).join("");
+            return `
+                <div class="detail-block">
+                    <h3>第 ${escapeHtml(patchRound.round)} 轮 · 生成 ${escapeHtml(patchRound.patch_count)} 条 · 应用 ${escapeHtml(patchRound.applied_count)} 条</h3>
+                    ${patches}
+                    ${changed}
+                </div>
+            `;
+        }).join("");
+        $("tab_patches").innerHTML = html || `<div class="empty">Judge 修订发生后显示 patch。</div>`;
+    }
+
+    /* 更新中栏顶部四个指标卡。payload 主要来自 final SSE 事件。 */
+    function renderTrace() {
+        const trace = state.trace || {};
+        const counts = state.traceCounts || {};
+        const rounds = Array.isArray(trace.rounds) ? trace.rounds : [];
+        const retrieval = trace.retrieval || {};
+        const timing = trace.timing || {};
+
+        const summary = `
+            <div class="detail-block">
+                <h3>0604 trace summary</h3>
+                <div class="tag-list">
+                    <span class="tag">status: ${escapeHtml(state.finalStatus || "-")}</span>
+                    <span class="tag">rounds: ${escapeHtml(counts.rounds_executed ?? "-")}</span>
+                    <span class="tag">accepted rejects: ${escapeHtml(counts.accepted_reject_count ?? 0)}</span>
+                    <span class="tag">filtered rejects: ${escapeHtml(counts.filtered_reject_count ?? 0)}</span>
+                    <span class="tag">patches: ${escapeHtml(counts.patch_count ?? 0)}</span>
+                    <span class="tag">applied: ${escapeHtml(counts.applied_patch_count ?? 0)}</span>
+                </div>
+            </div>
+        `;
+
+        const retrievalRows = Object.entries(retrieval).map(([agent, item]) => {
+            const queries = (item.queries || []).map((query) => `<span class="tag">${escapeHtml(query)}</span>`).join("");
+            const queryTrace = (item.query_trace || []).map((query) => `
+                <div class="evidence-row">
+                    <div class="row-head"><span>${escapeHtml(query.query || "")}</span><span>${escapeHtml(query.hit_count ?? 0)} hits · ${escapeHtml(query.elapsed_seconds ?? 0)}s</span></div>
+                    <div class="tag-list">
+                        ${query.kg_expanded ? '<span class="tag">KG query 扩展</span>' : '<span class="tag">原始 query</span>'}
+                        ${query.kg_filter_enabled ? '<span class="tag">KG 候选池过滤</span>' : '<span class="tag">全量候选池</span>'}
+                        ${query.graph_rag_enabled ? '<span class="tag">Neo4j Graph-RAG</span>' : `<span class="tag">Graph-RAG off${query.graph_rag_reason ? `: ${escapeHtml(query.graph_rag_reason)}` : ""}</span>`}
+                        ${(query.graph_record_ids || []).slice(0, 8).map((id) => `<span class="tag">graph hit: ${escapeHtml(id)}</span>`).join("")}
+                        ${(query.kg_filter_entities || []).slice(0, 8).map((entity) => `<span class="tag">${escapeHtml(entity)}</span>`).join("")}
+                    </div>
+                </div>
+            `).join("");
+            return `
+                <div class="detail-block">
+                    <h3>${escapeHtml(agent)} retrieval</h3>
+                    <div class="tag-list">${queries || '<span class="tag">no query</span>'}</div>
+                    ${queryTrace || '<div class="empty">No query trace.</div>'}
+                </div>
+            `;
+        }).join("");
+
+        const roundRows = rounds.map((round) => {
+            const accepted = round.accepted_rejects || [];
+            const filtered = round.filtered_rejects || [];
+            const judge = round.judge || {};
+            return `
+                <div class="detail-block">
+                    <h3>Round ${escapeHtml(round.round || "-")}</h3>
+                    <div class="tag-list">
+                        <span class="tag">pending: ${escapeHtml((round.pending_agents || []).join(", ") || "-")}</span>
+                        <span class="tag">votes: ${escapeHtml((round.agent_votes || []).length)}</span>
+                        <span class="tag">accepted rejects: ${escapeHtml(accepted.length)}</span>
+                        <span class="tag">filtered rejects: ${escapeHtml(filtered.length)}</span>
+                        <span class="tag">judge patches: ${escapeHtml(judge.patch_count ?? 0)}</span>
+                        <span class="tag">applied: ${escapeHtml(judge.applied_count ?? 0)}</span>
+                    </div>
+                    ${filtered.length ? `<details><summary>Filtered rejects</summary><div class="row-text mono">${formatText(JSON.stringify(filtered, null, 2))}</div></details>` : ""}
+                    ${accepted.length ? `<details><summary>Accepted rejects</summary><div class="row-text mono">${formatText(JSON.stringify(accepted, null, 2))}</div></details>` : ""}
+                </div>
+            `;
+        }).join("");
+
+        const timingRows = Object.entries(timing).map(([name, seconds]) => `
+            <span class="tag">${escapeHtml(name)}: ${escapeHtml(seconds)}s</span>
+        `).join("");
+
+        $("tab_trace").innerHTML = trace.schema_version
+            ? `${summary}${retrievalRows}${roundRows}<div class="detail-block"><h3>Timing</h3><div class="tag-list">${timingRows || '<span class="tag">none</span>'}</div></div>`
+            : `<div class="empty">0604 trace 会在终稿完成后显示。</div>`;
+    }
+
+    function updateMetrics(payload = {}) {
+        $("metric_patient").textContent = state.patientId || "-";
+        $("metric_rounds").textContent = payload.vote_rounds ? `${payload.vote_rounds}` : "-";
+        $("metric_final_status").textContent = payload.final_status || state.finalStatus || "-";
+        const accepted = payload.accepted_reject_count ?? state.traceCounts.accepted_reject_count;
+        const filtered = payload.filtered_reject_count ?? state.traceCounts.filtered_reject_count;
+        $("metric_rejects").textContent = accepted !== undefined || filtered !== undefined ? `${accepted || 0}/${filtered || 0}` : "-";
+        const applied = payload.applied_patch_count ?? state.traceCounts.applied_patch_count;
+        $("metric_patches").textContent = applied !== undefined ? `${applied || 0}` : "-";
+        $("metric_time").textContent = payload.cost_time ? `${payload.cost_time}s` : "-";
+    }
+
+    /*
+     * SSE 事件总分发器。
+     * 后端每 yield 一个事件，这里就根据 event 类型更新 state 并触发对应 render。
+     */
+    function handleEvent(payload) {
+        // error 是唯一需要立即恢复按钮状态的事件，避免用户卡死在生成中。
+        if (payload.event === "error") {
+            const message = payload.message || "运行失败";
+            log(message, "bad");
+            setStatus("运行失败", "bad");
+            $("audit_meta").textContent = payload.step ? `${payload.step} 失败` : "运行失败";
+            showTab("log");
+            renderLog();
+            $("start_btn").disabled = false;
+            $("start_btn").textContent = "重新开始";
+            return;
+        }
+
+        // 所有带 message 的事件都写入运行日志。
+        if (payload.message) log(payload.message, payload.status === "success" ? "ok" : payload.status === "reject" ? "warn" : "");
+
+        // status 事件只更新顶部状态，不改变主数据。
+        if (payload.event === "status") {
+            setStatus(payload.message ? shortText(payload.message, 14) : "运行中");
+        }
+
+        // timeline 表示上传解析完成，可以展示患者 ID 和左侧证据链。
+        if (payload.event === "timeline") {
+            state.patientId = payload.patient_id || "";
+            state.kgTrace = payload.kg_trace || state.kgTrace || {};
+            $("patient_badge").textContent = state.patientId || "已载入";
+            $("metric_patient").textContent = state.patientId || "-";
+            renderTimeline(payload.timeline || []);
+            renderQuality();
+            setStatus("已载入", "ok");
+        }
+
+        // agent 表示某个生成 Agent 的产物已返回，用于轻量更新审计状态。
+        if (payload.event === "agent") {
+            $("audit_meta").textContent = `${payload.agent} 完成`;
+        }
+
+        // summary 会出现两次：初稿阶段和 patch 后更新阶段；这里刷新中栏字段。
+        if (payload.event === "summary") {
+            state.summary = payload.summary || {};
+            state.finalText = payload.summary_text || "";
+            $("summary_state").textContent = payload.status === "draft" ? "初稿" : "更新";
+            renderSummary();
+        }
+
+        // evidence 是候选病历片段包，供“候选片段”tab 和最终字段解释共同使用。
+        if (payload.event === "evidence") {
+            state.evidence = payload.evidence || {};
+            renderEvidence();
+            $("audit_meta").textContent = "候选片段已就绪";
+        }
+
+        // votes 是一轮 Agent 投票结果，追加到历史列表。
+        if (payload.event === "votes") {
+            state.votes = state.votes.concat(payload.votes || []);
+            renderVotes();
+            $("audit_meta").textContent = `第 ${payload.round} 轮投票`;
+        }
+
+        // objections 是通过核心工作流程序侧过滤的有效反对意见。
+        if (payload.event === "objections") {
+            state.objections = state.objections.concat(payload.objections || []);
+        }
+
+        // patches 是 Judge 本轮修订结果；如果 summary 已变化，中栏立即刷新。
+        if (payload.event === "patches") {
+            state.patches.push(payload.patch || {});
+            if (payload.summary) state.summary = payload.summary;
+            renderPatches();
+            renderSummary();
+            updateMetrics();
+        }
+
+        // final 是收束事件：后端已经聚合字段解释、投票历史、patch 历史和耗时。
+        if (payload.event === "final") {
+            state.summary = payload.summary || {};
+            state.finalText = payload.summary_text || "";
+            state.fieldExplanations = payload.field_explanations || {};
+            state.votes = payload.vote_history || state.votes;
+            state.objections = payload.objection_history || state.objections;
+            state.patches = payload.patch_history || state.patches;
+            state.evidence = payload.evidence || state.evidence;
+            state.trace = payload.trace || {};
+            state.traceCounts = payload.trace_counts || {};
+            state.qualityChecks = payload.quality_checks || {};
+            state.kgTrace = payload.kg_trace || state.kgTrace || {};
+            state.finalStatus = payload.final_status || "";
+            $("summary_state").textContent = "终稿";
+            $("copy_btn").disabled = false;
+            $("start_btn").disabled = false;
+            $("start_btn").textContent = "重新生成";
+            $("blind_status").textContent = "可进行 A/B 盲审";
+            setStatus("已完成", "ok");
+            renderSummary();
+            renderVotes();
+            renderEvidence();
+            renderQuality();
+            renderPatches();
+            renderTrace();
+            updateMetrics(payload);
+            const firstField = fieldOrder.find((key) => key in state.summary) || Object.keys(state.summary)[0] || "";
+            if (firstField) selectField(firstField);
+            refreshButtons();
+        }
+    }
+
+    /*
+     * 主流程启动按钮。
+     * 负责重置前端状态、构造 FormData、发起 /api/demo/run 请求，并手动解析
+     * text/event-stream。这里不用 EventSource，因为 EventSource 不支持 POST 上传文件。
+     */
+    $("start_btn").addEventListener("click", async () => {
+        if (!(hasFiles("adm") && hasFiles("round") && hasFiles("exam") && hasFiles("lab"))) return;
+
+        // 重置上一次运行残留的所有 UI 数据。
+        state.summary = {};
+        state.finalText = "";
+        state.fieldExplanations = {};
+        state.selectedField = "";
+        state.evidence = {};
+        state.votes = [];
+        state.objections = [];
+        state.patches = [];
+        state.trace = {};
+        state.traceCounts = {};
+        state.kgTrace = {};
+        state.qualityChecks = {};
+        state.finalStatus = "";
+        state.logs = [];
+        state.compareChoices = [];
+        $("summary_state").textContent = "运行中";
+        $("audit_meta").textContent = "运行中";
+        $("blind_grid").hidden = true;
+        $("blind_result").textContent = "";
+        $("copy_btn").disabled = true;
+        renderSummary();
+        renderVotes();
+        renderEvidence();
+        renderQuality();
+        renderPatches();
+        renderTrace();
+        renderFieldDetail();
+        renderLog();
+        updateMetrics();
+
+        // 四类病例文件和最大轮数通过 multipart/form-data 传给后端。
+        // 每类可以是一份或多份：目录上传时检查/检验通常会自动匹配出多张表。
+        const form = new FormData();
+        files.adm.forEach((file) => form.append("files_adm", file, file.webkitRelativePath || file.name));
+        files.round.forEach((file) => form.append("files_round", file, file.webkitRelativePath || file.name));
+        files.exam.forEach((file) => form.append("files_exam", file, file.webkitRelativePath || file.name));
+        files.lab.forEach((file) => form.append("files_lab", file, file.webkitRelativePath || file.name));
+        form.append("max_loops", $("max_loops").value);
+
+        $("start_btn").disabled = true;
+        $("start_btn").textContent = "生成中";
+        setStatus("运行中");
+        log("已提交到 0604 LangGraph demo 后端。");
+
+        try {
+            const response = await fetch("/api/demo/run", { method: "POST", body: form });
+            if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let buffer = "";
+
+            // fetch stream 会按任意字节块返回；这里用 "\n\n" 拼出完整 SSE 事件。
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const chunks = buffer.split("\n\n");
+                buffer = chunks.pop() || "";
+                for (const chunk of chunks) {
+                    const line = chunk.split("\n").find((item) => item.startsWith("data: "));
+                    if (!line) continue;
+                    try {
+                        handleEvent(JSON.parse(line.slice(6)));
+                    } catch (error) {
+                        log(`SSE 解析失败：${error}`, "bad");
+                    }
+                }
+            }
+        } catch (error) {
+            log(`请求异常：${error}`, "bad");
+            setStatus("请求失败", "bad");
+            $("start_btn").disabled = false;
+            $("start_btn").textContent = "重新开始";
+        }
+        refreshButtons();
+    });
+
+    /* 复制终稿纯文本，方便你贴到论文 demo 记录或人工评审表里。 */
+    $("copy_btn").addEventListener("click", async () => {
+        if (!state.finalText) return;
+        await navigator.clipboard.writeText(state.finalText);
+        log("终稿已写入剪贴板。", "ok");
+    });
+
+    /*
+     * 盲审生成按钮。
+     * 后端只负责抽取“原始版诊疗经过”和“生成版诊疗经过”；前端在这里随机
+     * 打乱 A/B，保证用户选择前不知道来源。
+     */
+    $("blind_btn").addEventListener("click", async () => {
+        if (!(hasFiles("discharge") && hasFiles("adm") && state.finalText)) return;
+        const form = new FormData();
+        form.append("file_adm", files.adm[0], files.adm[0].webkitRelativePath || files.adm[0].name);
+        form.append("file_discharge", files.discharge[0], files.discharge[0].webkitRelativePath || files.discharge[0].name);
+        form.append("generated_final_text", state.finalText);
+        $("blind_btn").disabled = true;
+        $("blind_btn").textContent = "生成中";
+        $("blind_result").textContent = "";
+
+        try {
+            const response = await fetch("/api/demo/compare-course", { method: "POST", body: form });
+            const result = await response.json();
+            if (!result.success) {
+                $("blind_result").textContent = result.message || "盲审生成失败";
+                $("blind_status").textContent = "生成失败";
+                return;
+            }
+            const choices = [
+                { source: "generated", label: "生成版", text: result.generated_course },
+                { source: "original", label: "原始版", text: result.original_course }
+            ];
+            // 随机反转候选，形成真正的 A/B 盲审。
+            if (Math.random() < 0.5) choices.reverse();
+            state.compareChoices = choices;
+            $("compare_a_text").textContent = choices[0].text || "";
+            $("compare_b_text").textContent = choices[1].text || "";
+            $("compare_a").classList.remove("selected");
+            $("compare_b").classList.remove("selected");
+            $("blind_grid").hidden = false;
+            $("blind_status").textContent = "请选择版本 A 或 B";
+        } catch (error) {
+            $("blind_result").textContent = `请求异常：${error}`;
+            $("blind_status").textContent = "请求失败";
+        } finally {
+            $("blind_btn").disabled = false;
+            $("blind_btn").textContent = "生成 A/B 盲审";
+            refreshButtons();
+        }
+    });
+
+    /*
+     * A/B 卡片点击。
+     * 选择后才揭示当前版本来自“生成版”还是“原始版”，并把结果放到
+     * window.lastBlindReviewChoice，方便浏览器控制台导出或后续接保存接口。
+     */
+    document.querySelectorAll("[data-compare]").forEach((card) => {
+        card.addEventListener("click", () => {
+            const idx = Number(card.dataset.compare);
+            const picked = state.compareChoices[idx];
+            if (!picked) return;
+            $("compare_a").classList.toggle("selected", idx === 0);
+            $("compare_b").classList.toggle("selected", idx === 1);
+            const version = idx === 0 ? "版本 A" : "版本 B";
+            $("blind_status").textContent = "已完成选择";
+            $("blind_result").textContent = `${version} = ${picked.label}`;
+            window.lastBlindReviewChoice = {
+                side: version,
+                source: picked.source,
+                label: picked.label,
+                chosen_at: new Date().toISOString()
+            };
+        });
+    });
+
+    /*
+     * 页面首次加载时渲染空状态。
+     * 这些调用让各 tab 在没有数据时也显示稳定的占位文本。
+     */
+    renderFieldDetail();
+    renderVotes();
+    renderEvidence();
+    renderQuality();
+    renderPatches();
+    renderTrace();
+    renderLog();
+    refreshButtons();
+</script>
+</body>
+</html>
+
+
